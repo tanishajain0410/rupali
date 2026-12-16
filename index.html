@@ -46,6 +46,7 @@
         if (phone) {
           fetch('/api/inquiries', {
             method: 'POST',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               name: 'Quick Call-back Lead',
@@ -74,16 +75,20 @@
         var visitBox = form.querySelector('input[type="checkbox"]');
         var scheduleVisit = visitBox ? visitBox.checked : false;
 
+        var cmInput = form.querySelector('input[name="cm"]:checked');
+        var contactMethod = cmInput ? cmInput.value : 'WhatsApp / Call';
+
         if (phone) {
           fetch('/api/inquiries', {
             method: 'POST',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               name: name,
               phone: phone,
               email: email,
               unit: unit,
-              contactMethod: 'WhatsApp / Call',
+              contactMethod: contactMethod,
               scheduleVisit: scheduleVisit,
               message: message
             })
