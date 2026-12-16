@@ -188,10 +188,27 @@ if (!adminCheck) {
   console.log('Default admin created: admin / RupaliAdmin@2026');
 }
 
-// Active session tokens
-const activeSessions = new Set();
+// Active session tokens (stateless HMAC-signed tokens survive server restarts)
+const SESSION_SECRET = process.env.SESSION_SECRET || 'rp_secret_key_sunkulan_2026';
 const MASTER_TOKEN = 'rp_admin_sec_' + crypto.createHash('md5').update('RupaliAdmin@2026').digest('hex');
-activeSessions.add(MASTER_TOKEN);
+
+function createSessionToken(username) {
+  const payload = Buffer.from(JSON.stringify({ u: username, t: Date.now() })).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `rp_token_${payload}.${sig}`;
+}
+
+function isValidSessionToken(token) {
+  if (!token) return false;
+  if (token === MASTER_TOKEN) return true;
+  if (!token.startsWith('rp_token_')) return false;
+  const raw = token.slice('rp_token_'.length);
+  const parts = raw.split('.');
+  if (parts.length !== 2) return false;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(parts[0]).digest('base64url');
+  if (parts[1].length !== expectedSig.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expectedSig));
+}
 
 app.use(cors());
 app.use(express.json());
@@ -201,7 +218,7 @@ app.use(express.urlencoded({ extended: true }));
 function requireAdmin(req, res, next) {
   const authHeader = req.headers.authorization;
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : req.query.token;
-  if (!token || (!activeSessions.has(token) && token !== MASTER_TOKEN)) {
+  if (!isValidSessionToken(token)) {
     return res.status(401).json({ success: false, error: 'Unauthorized. Please login again.' });
   }
   next();
@@ -292,8 +309,7 @@ app.post('/api/admin/login', (req, res) => {
     return res.status(401).json({ success: false, error: 'Invalid username or password.' });
   }
 
-  const sessionToken = 'rp_token_' + crypto.randomBytes(24).toString('hex');
-  activeSessions.add(sessionToken);
+  const sessionToken = createSessionToken(user.username);
 
   return res.json({
     success: true,
